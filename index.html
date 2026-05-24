@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#f2f2f7">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <link rel="apple-touch-icon" href="icon-192.png">
+    <link class="apple-touch-icon" href="icon-192.png">
 
     <style>
         :root {
@@ -162,6 +162,8 @@
         .modal-btns button { flex: 1; background: transparent; border-radius: 0; padding: 12px; font-size: 17px; color: var(--ios-primary); justify-content: center; }
         .modal-btns button:first-child { border-right: 1px solid #c8c8cc; }
         .modal-btns button.btn-danger-text { color: var(--ios-danger); font-weight: 600; }
+        
+        .modal-input { width: 100%; padding: 8px; border: 1px solid #c8c8cc; border-radius: 6px; font-size: 15px; margin-top: 10px; text-align: center; background: #fff; }
     </style>
 </head>
 <body>
@@ -265,16 +267,29 @@
     <div class="modal-box">
         <div class="modal-title" id="modal-title"></div>
         <div class="modal-msg" id="modal-msg"></div>
+        <div id="modal-custom-zone"></div>
         <div class="modal-btns" id="modal-btns"></div>
     </div>
 </div>
 
 <script>
-// iOS用モーダル
-function showiOSModal({ title, msg, btnOkText = 'OK', btnCancelText = null, isDanger = false, onOk, onCancel }) {
+// iOS用モーダル（入力フォーム拡張版）
+function showiOSModal({ title, msg, showInput = false, inputPlaceholder = '', btnOkText = 'OK', btnCancelText = null, isDanger = false, onOk, onCancel }) {
     const overlay = document.getElementById('modal-overlay');
     document.getElementById('modal-title').innerText = title;
     document.getElementById('modal-msg').innerText = msg;
+    
+    const zone = document.getElementById('modal-custom-zone');
+    zone.innerHTML = '';
+    let inputEl = null;
+    if (showInput) {
+        inputEl = document.createElement('input');
+        inputEl.type = 'password';
+        inputEl.className = 'modal-input';
+        inputEl.placeholder = inputPlaceholder;
+        zone.appendChild(inputEl);
+    }
+
     const btns = document.getElementById('modal-btns');
     btns.innerHTML = '';
 
@@ -287,9 +302,13 @@ function showiOSModal({ title, msg, btnOkText = 'OK', btnCancelText = null, isDa
     const okBtn = document.createElement('button');
     okBtn.innerText = btnOkText;
     if (isDanger) okBtn.className = 'btn-danger-text';
-    okBtn.onclick = () => { overlay.classList.add('hidden'); onOk?.(); };
+    okBtn.onclick = () => { 
+        overlay.classList.add('hidden'); 
+        onOk?.(inputEl ? inputEl.value : null); 
+    };
     btns.appendChild(okBtn);
     overlay.classList.remove('hidden');
+    if (inputEl) inputEl.focus();
 }
 
 // データベース設定
@@ -348,7 +367,6 @@ function getAllTags() {
     return Array.from(tags).sort((a, b) => a.localeCompare(b, 'ja'));
 }
 
-// 一覧描画
 function renderList() {
     const container = document.getElementById('card-container');
     const searchWord = document.getElementById('search-input').value.toLowerCase().trim();
@@ -411,7 +429,6 @@ function renderTagFiltersBar(allTags) {
     allTags.forEach(t => createBadge(t, activeTagFilter === t, () => { activeTagFilter = t; renderList(); }));
 }
 
-// 詳細
 function openDetail(id) {
     currentFileId = id; const file = appData.find(f => f.id === id); if (!file) return;
     document.getElementById('detail-title').innerText = file.title;
@@ -449,7 +466,6 @@ document.getElementById('btn-toggle-all-mask').onclick = () => {
     renderDetailFields(file);
 };
 
-// 編集・追加
 function createEditFieldRow(label = '', value = '', isMask = false) {
     const div = document.createElement('div'); div.className = 'ios-group'; div.style.marginBottom = '10px';
     div.innerHTML = `
@@ -523,55 +539,119 @@ function saveFile() {
 }
 
 // =====================================================
-// 📤 エクスポート処理（iOS Safariのバグを完全回避・HTTPS対応URLスキーム版）
+// 🔒 Web Crypto API を用いた本格暗号化ロジック (AES-GCM)
+// =====================================================
+async function deriveKey(password, salt) {
+    const enc = new TextEncoder();
+    const baseKey = await crypto.subtle.importKey(
+        "raw", enc.encode(password), "PBKDF2", false, ["deriveKey"]
+    );
+    return crypto.subtle.deriveKey(
+        { name: "PBKDF2", salt: salt, iterations: 100000, hash: "SHA-256" },
+        baseKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
+    );
+}
+
+async function encryptData(text, password) {
+    const enc = new TextEncoder();
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveKey(password, salt);
+    
+    const encrypted = await crypto.subtle.encrypt(
+        { name: "AES-GCM", iv: iv }, key, enc.encode(text)
+    );
+
+    const resultBuffer = new Uint8Array(salt.length + iv.length + encrypted.byteLength);
+    resultBuffer.set(salt, 0);
+    resultBuffer.set(iv, salt.length);
+    resultBuffer.set(new Uint8Array(encrypted), salt.length + iv.length);
+    
+    // バイナリをBase64の文字列に変換
+    return btoa(String.fromCharCode(...resultBuffer));
+}
+
+async function decryptData(base64Str, password) {
+    const binStr = atob(base64Str);
+    const buffer = new Uint8Array(binStr.length);
+    for (let i = 0; i < binStr.length; i++) buffer[i] = binStr.charCodeAt(i);
+    
+    const salt = buffer.slice(0, 16);
+    const iv = buffer.slice(16, 28);
+    const encrypted = buffer.slice(28);
+    
+    const key = await deriveKey(password, salt);
+    const decrypted = await crypto.subtle.decrypt(
+        { name: "AES-GCM", iv: iv }, key, encrypted
+    );
+    
+    return new TextDecoder().decode(decrypted);
+}
+
+// =====================================================
+// 📤 暗号化エクスポート
 // =====================================================
 function exportAsJsonFile() {
     if (appData.length === 0) { showToast('⚠️ データが空です'); return; }
     
-    const backupObject = {
-        version: APP_VERSION,
-        data: appData
-    };
-    
-    // 1. 特殊な文字が含まれても絶対に文字化けしないように、UTF-8文字列を確実に生成
-    const jsonString = unescape(encodeURIComponent(JSON.stringify(backupObject, null, 2)));
-    
-    // 2. バイナリ配列（Uint8Array）に一度変換する
-    const bytes = new Uint8Array(jsonString.length);
-    for (let i = 0; i < jsonString.length; i++) {
-        bytes[i] = jsonString.charCodeAt(i);
-    }
-    
-    // 3. GitHub Pages（HTTPS環境）のSafariでもプレビューさせないために、MIMEタイプを
-    //    'application/octet-stream'（ただのバイナリの塊）に指定してBlobを生成
-    const blob = new Blob([bytes], { type: 'application/octet-stream' });
-    
-    // 4. ファイル名の生成
-    const d = new Date();
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-    const filename = `password_backup_${dateStr}.json`;
-    
-    // 5. iOS Safariの「PWA」や「HTTPSドメイン」上のバグを完全にすり抜けるダウンロード・トリガー
-    const blobUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = blobUrl;
-    link.download = filename;
-    
-    // 擬似的にDOMに追加してクリック
-    document.body.appendChild(link);
-    link.click();
-    
-    // クリーンアップ
-    setTimeout(() => {
-        document.body.removeChild(link);
-        URL.revokeObjectURL(blobUrl);
-    }, 500);
+    showiOSModal({
+        title: 'バックアップの暗号化',
+        msg: 'バックアップファイルを保護するためのパスワードを設定してください。復元時に必要になります。',
+        showInput: true,
+        inputPlaceholder: '必須：任意のパスワード',
+        btnOkText: '暗号化して保存',
+        btnCancelText: 'キャンセル',
+        onOk: async (password) => {
+            if (!password || password.trim() === "") {
+                showToast('⚠️ パスワードが必要です');
+                return;
+            }
+            
+            try {
+                const plainText = JSON.stringify({ version: APP_VERSION, data: appData });
+                // 暗号化を実行
+                const encryptedString = await encryptData(plainText, password);
+                
+                const backupObject = {
+                    note: "ENCRYPTED_PASSWORD_MANAGER_BACKUP",
+                    payload: encryptedString
+                };
+                
+                const finalJson = JSON.stringify(backupObject, null, 2);
+                
+                // Safariのダウンロードブロックを回避するためoctet-stream化
+                const bytes = new Uint8Array(finalJson.length);
+                for (let i = 0; i < finalJson.length; i++) {
+                    bytes[i] = finalJson.charCodeAt(i);
+                }
+                const blob = new Blob([bytes], { type: 'application/octet-stream' });
+                
+                const d = new Date();
+                const dateStr = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+                const filename = `encrypted_pass_backup_${dateStr}.json`;
+                
+                const blobUrl = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = blobUrl;
+                link.download = filename;
+                document.body.appendChild(link);
+                link.click();
+                
+                setTimeout(() => {
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(blobUrl);
+                }, 500);
 
-    showToast('📤 バックアップを出力しました');
+                showToast('🔒 安全に暗号化して出力しました');
+            } catch (e) {
+                showToast('⚠️ 暗号化に失敗しました');
+            }
+        }
+    });
 }
 
 // =====================================================
-// 📥 インポート処理
+// 📥 復号インポート
 // =====================================================
 function triggerJsonImport() {
     document.getElementById('file-chooser').click();
@@ -586,39 +666,60 @@ function handleJsonFileSelect(e) {
         try {
             const parsed = JSON.parse(evt.target.result);
             
-            let targetData = null;
-            if (parsed && parsed.version && Array.isArray(parsed.data)) {
-                targetData = parsed.data;
-            } else if (Array.isArray(parsed)) {
-                targetData = parsed; 
+            // 暗号化バックアップファイルか判定
+            if (parsed && parsed.note === "ENCRYPTED_PASSWORD_MANAGER_BACKUP" && parsed.payload) {
+                showiOSModal({
+                    title: '復号キーの入力',
+                    msg: 'このファイルは暗号化されています。エクスポート時に設定したパスワードを入力してください。',
+                    showInput: true,
+                    inputPlaceholder: 'パスワードを入力',
+                    btnOkText: '解除して復元',
+                    btnCancelText: 'キャンセル',
+                    onOk: async (password) => {
+                        try {
+                            const decryptedText = await decryptData(parsed.payload, password);
+                            const decryptedObj = JSON.parse(decryptedText);
+                            
+                            if (decryptedObj && Array.isArray(decryptedObj.data)) {
+                                proceedImport(decryptedObj.data);
+                            } else {
+                                throw new Error();
+                            }
+                        } catch (err) {
+                            showiOSModal({ title: '解除失敗', msg: 'パスワードが間違っているか、ファイルが壊れています。' });
+                        }
+                    }
+                });
+            } else {
+                // 通常の未暗号化JSONだった場合の互換処理
+                let targetData = Array.isArray(parsed) ? parsed : (parsed?.data || null);
+                if (!targetData) throw new Error();
+                proceedImport(targetData);
             }
-
-            if (!targetData) throw new Error('不適切なファイル形式です');
-            
-            showiOSModal({
-                title: '上書きインポート',
-                msg: `データから ${targetData.length}件 の項目が検出されました。現在のLocalStorageデータはすべて上書きされますが、よろしいですか？`,
-                btnOkText: 'インポート',
-                btnCancelText: 'キャンセル',
-                isDanger: true,
-                onOk: () => {
-                    appData = targetData;
-                    save();
-                    activeTagFilter = 'ALL';
-                    document.getElementById('search-input').value = '';
-                    renderList();
-                    showToast('📥 データを復元しました');
-                }
-            });
         } catch (err) {
-            showiOSModal({ 
-                title: 'エラー', 
-                msg: '正しいバックアップファイル（JSON形式）ではありません。ファイルが破損している可能性があります。' 
-            });
+            showiOSModal({ title: 'エラー', msg: '対応していないファイル形式です。' });
         }
         e.target.value = ''; 
     };
     reader.readAsText(file);
+}
+
+function proceedImport(targetData) {
+    showiOSModal({
+        title: '上書きインポート',
+        msg: `データから ${targetData.length}件 の項目が検出されました。現在のデータはすべて上書きされますが、よろしいですか？`,
+        btnOkText: 'インポート',
+        btnCancelText: 'キャンセル',
+        isDanger: true,
+        onOk: () => {
+            appData = targetData;
+            save();
+            activeTagFilter = 'ALL';
+            document.getElementById('search-input').value = '';
+            renderList();
+            showToast('📥 データを復元しました');
+        }
+    });
 }
 
 // イベント設定
@@ -644,7 +745,6 @@ document.getElementById('file-chooser').onchange     = handleJsonFileSelect;
 
 document.getElementById('app-title').onclick = () => { activeTagFilter = 'ALL'; document.getElementById('search-input').value = ''; renderList(); changeScreen('list'); };
 
-// 初回起動
 renderList();
 </script>
 </body>
