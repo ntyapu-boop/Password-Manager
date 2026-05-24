@@ -1,0 +1,684 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>パスワード管理</title>
+    <link rel="manifest" href="./manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="パスワード管理">
+    <link rel="apple-touch-icon" href="./icon-192.png">
+    <meta name="theme-color" content="#4a6fa5">
+    <style>
+        :root {
+            --primary: #4a6fa5;
+            --primary-light: #edf2f7;
+            --bg: #f4f6f9;
+            --surface: #ffffff;
+            --text: #333333;
+            --muted: #718096;
+            --border: #e2e8f0;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --star: #ffb900;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: sans-serif; }
+        body { background-color: var(--bg); color: var(--text); padding: 15px; }
+        button { cursor: pointer; border: none; border-radius: 4px; padding: 6px 12px; font-size: 14px; display: inline-flex; align-items: center; gap: 4px; user-select: none; }
+        input, select { padding: 8px; border: 1px solid var(--border); border-radius: 4px; font-size: 14px; background: white; color: var(--text); }
+
+        .app-container { max-width: 600px; margin: 0 auto; background: var(--surface); border-radius: 8px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); overflow: hidden; display: flex; flex-direction: column; min-height: 85vh; }
+        header { background: var(--primary); color: white; padding: 15px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .content { padding: 15px; flex-grow: 1; display: flex; flex-direction: column; }
+
+        #screen-list { display: flex; flex-direction: column; flex-grow: 1; }
+        #screen-detail, #screen-edit { width: 100%; }
+
+        .search-zone { margin-bottom: 15px; display: flex; flex-direction: column; gap: 10px; }
+        .search-row-top { display: flex; gap: 8px; align-items: center; }
+        .counter-badge { font-size: 12px; color: var(--muted); font-weight: bold; background: var(--primary-light); padding: 4px 8px; border-radius: 12px; white-space: nowrap; }
+
+        .tag-filter-container { display: flex; flex-direction: column; gap: 6px; }
+        .tag-label-sm { font-size: 12px; color: var(--muted); font-weight: bold; }
+        .tag-filter-list { display: flex; flex-wrap: wrap; gap: 6px 8px; max-height: 82px; overflow-y: auto; padding-right: 4px; }
+        .tag-filter-list::-webkit-scrollbar { width: 4px; }
+        .tag-filter-list::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+        .tag-badge { background: #e2e8f0; color: var(--text); padding: 4px 10px; border-radius: 16px; font-size: 13px; cursor: pointer; transition: all 0.15s ease; border: 1px solid transparent; display: inline-block; }
+        .tag-badge:hover { background: #cbd5e1; }
+        .tag-badge.active { background: var(--primary); color: white; font-weight: bold; }
+
+        .card-list { display: flex; flex-direction: column; gap: 10px; flex-grow: 1; }
+        .site-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; transition: transform 0.1s, box-shadow 0.1s; }
+        .site-card:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(0,0,0,0.05); background: #fafdff; border-color: #bee3f8; }
+        .site-info-left { display: flex; flex-direction: column; gap: 6px; flex-grow: 1; padding-right: 10px; }
+        .card-title-row { display: flex; align-items: center; gap: 6px; }
+        .site-title { font-size: 16px; font-weight: bold; color: #2d3748; }
+        .star-btn { font-size: 18px; color: #cbd5e1; cursor: pointer; user-select: none; transition: transform 0.1s; }
+        .star-btn:hover { transform: scale(1.1); }
+        .star-btn.pinned { color: var(--star); }
+        .card-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+        .card-tag-item { background: #edf2f7; color: #4a5568; font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid #e2e8f0; }
+        .site-info-right { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; height: 100%; min-width: 85px; gap: 12px; }
+        .go-detail-arrow { color: #a0aec0; font-size: 13px; font-weight: bold; }
+        .updated-date-text { font-size: 11px; color: #a0aec0; }
+
+        .app-footer { margin-top: 30px; padding-top: 15px; border-top: 1px dashed var(--border); display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; flex-shrink: 0; }
+        .btn-footer { background: transparent; color: var(--muted); font-size: 12px; padding: 4px 8px; border: 1px solid #e2e8f0; border-radius: 4px; }
+        .btn-footer:hover { background: #edf2f7; color: var(--text); border-color: #cbd5e1; }
+
+        /* 詳細画面 */
+        .view-card { display: flex; flex-direction: column; gap: 15px; }
+        .view-header { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid var(--bg); padding-bottom: 10px; }
+        .view-header-btns { display: flex; gap: 8px; }
+        .info-row { display: flex; align-items: center; background: var(--bg); padding: 8px 12px; border-radius: 4px; gap: 10px; }
+        .info-label { font-size: 13px; color: var(--muted); font-weight: bold; min-width: 90px; word-break: break-all; }
+        .info-value { font-family: monospace; font-size: 15px; word-break: break-all; flex-grow: 1; color: #2d3748; }
+        .row-action-btns { display: flex; gap: 6px; flex-shrink: 0; }
+        .btn-icon { background: #e2e8f0; color: var(--text); padding: 4px 8px; font-size: 13px; }
+        .btn-icon:hover { background: #cbd5e1; }
+
+        /* 編集フォーム */
+        .edit-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+        .edit-field-group { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+        .action-btns { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; align-items: center; }
+
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-secondary { background: #e2e8f0; color: var(--text); }
+        .btn-danger { background: var(--danger); color: white; }
+        .btn-success { background: var(--success); color: white; }
+        .hidden { display: none !important; }
+
+        .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.8); color: white; padding: 8px 16px; border-radius: 20px; font-size: 14px; z-index: 100; pointer-events: none; white-space: nowrap; }
+
+        /* モーダル */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.45); z-index: 200; display: flex; align-items: center; justify-content: center; padding: 20px; }
+        .modal-box { background: white; border-radius: 10px; padding: 24px 20px; max-width: 340px; width: 100%; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+        .modal-title { font-size: 16px; font-weight: bold; margin-bottom: 10px; }
+        .modal-msg { font-size: 14px; color: var(--muted); line-height: 1.6; margin-bottom: 18px; white-space: pre-line; }
+        .modal-input { width: 100%; margin-bottom: 14px; font-size: 15px; padding: 10px; }
+        .modal-btns { display: flex; gap: 10px; justify-content: flex-end; }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <header>
+        <h2 id="app-title" style="cursor:pointer;">🔑 パスワード管理</h2>
+        <button class="btn-success" id="btn-new-file">＋ 新規登録</button>
+    </header>
+
+    <div class="content">
+
+        <!-- ===== 1. 一覧画面 ===== -->
+        <div id="screen-list">
+            <div class="search-zone">
+                <div class="search-row-top">
+                    <input type="text" id="search-input" placeholder="サイト・アプリ名で検索..." style="flex-grow:1;">
+                    <div class="counter-badge" id="item-counter">該当 0 / 全 0</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                    <span style="font-size:12px; color:var(--muted); font-weight:bold;">⇅ 並び替え:</span>
+                    <select id="sort-select">
+                        <option value="kana">五十音順</option>
+                        <option value="newUpdate">更新が新しい順</option>
+                        <option value="oldUpdate">更新が古い順</option>
+                        <option value="usage">使用頻度順</option>
+                    </select>
+                </div>
+                <div class="tag-filter-container">
+                    <div class="tag-label-sm">🏷️ タグで絞り込み</div>
+                    <div class="tag-filter-list" id="tag-filters-bar"></div>
+                </div>
+            </div>
+
+            <div class="card-list" id="card-container"></div>
+
+            <footer class="app-footer">
+                <button class="btn-footer" id="btn-backup-export">📦 バックアップ (コピー)</button>
+                <button class="btn-footer" id="btn-backup-import">📥 データ復元</button>
+            </footer>
+        </div>
+
+        <!-- ===== 2. 詳細画面 ===== -->
+        <div id="screen-detail" class="hidden">
+            <div class="view-card">
+                <div class="view-header">
+                    <div>
+                        <h3 id="detail-title"></h3>
+                        <div id="detail-tags" style="margin-top:5px;"></div>
+                    </div>
+                    <div class="view-header-btns">
+                        <button class="btn-secondary" id="btn-toggle-all-mask">👁️ 全表示</button>
+                        <button class="btn-primary" id="btn-edit">編集</button>
+                    </div>
+                </div>
+                <div id="detail-fields-zone"></div>
+                <div class="action-btns">
+                    <button class="btn-secondary" id="btn-back-list">一覧に戻る</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- ===== 3. 編集・新規登録画面 ===== -->
+        <div id="screen-edit" class="hidden">
+            <div class="view-card">
+                <div class="edit-header-row">
+                    <h3 id="edit-screen-title">情報の編集</h3>
+                    <button class="btn-success" id="btn-save-edit">変更を確定</button>
+                </div>
+                <div>
+                    <label class="info-label">サイト・アプリ名</label>
+                    <input type="text" id="edit-title" placeholder="〇〇銀行、◻︎◻︎.com など" style="width:100%; margin-top:4px;">
+                </div>
+                <div style="margin-top:10px;">
+                    <label class="info-label">タグ（カンマ区切り）</label>
+                    <input type="text" id="edit-tags" placeholder="金融, メイン など" style="width:100%; margin-top:4px;">
+                    <div style="font-size:11px; color:var(--muted); margin:6px 0 4px;">既存のタグから選ぶ：</div>
+                    <div class="tag-filter-list" id="edit-tag-selection-pool" style="border:1px dashed var(--border); padding:8px; border-radius:6px; background:#fafafa; max-height:120px;"></div>
+                </div>
+                <div style="margin-top:12px;">
+                    <label class="info-label">ログイン情報・項目</label>
+                    <div id="edit-fields-zone" style="margin-top:5px;"></div>
+                    <button class="btn-secondary" id="btn-add-field" style="width:100%; margin-top:4px;">＋ 項目を追加する</button>
+                </div>
+                <div class="action-btns">
+                    <button class="btn-danger" id="btn-delete-file">🗑️ このサイト情報を削除</button>
+                    <div style="flex-grow:1;"></div>
+                    <button class="btn-secondary" id="btn-cancel-edit">キャンセル</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<div class="modal-overlay hidden" id="modal-overlay">
+    <div class="modal-box">
+        <div class="modal-title" id="modal-title"></div>
+        <div class="modal-msg" id="modal-msg"></div>
+        <input class="modal-input hidden" id="modal-input" type="text">
+        <div class="modal-btns" id="modal-btns"></div>
+    </div>
+</div>
+
+<script>
+// =====================================================
+//  モーダルユーティリティ
+// =====================================================
+function showModal({ title, msg, inputType = null, placeholder = '', btnOkText = 'OK', btnCancelText = null, onOk, onCancel }) {
+    const overlay = document.getElementById('modal-overlay');
+    document.getElementById('modal-title').innerText = title;
+    document.getElementById('modal-msg').innerText = msg;
+
+    const inp = document.getElementById('modal-input');
+    if (inputType) {
+        inp.classList.remove('hidden');
+        inp.type = inputType;
+        inp.placeholder = placeholder;
+        inp.value = '';
+        setTimeout(() => inp.focus(), 50);
+    } else {
+        inp.classList.add('hidden');
+    }
+
+    const btns = document.getElementById('modal-btns');
+    btns.innerHTML = '';
+
+    if (btnCancelText) {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.className = 'btn-secondary';
+        cancelBtn.innerText = btnCancelText;
+        cancelBtn.onclick = () => { overlay.classList.add('hidden'); onCancel?.(); };
+        btns.appendChild(cancelBtn);
+    }
+
+    const okBtn = document.createElement('button');
+    okBtn.className = 'btn-primary';
+    okBtn.innerText = btnOkText;
+    okBtn.onclick = () => { overlay.classList.add('hidden'); onOk?.(inputType ? inp.value : null); };
+    btns.appendChild(okBtn);
+
+    overlay.classList.remove('hidden');
+    inp.onkeydown = (e) => { if (e.key === 'Enter') okBtn.click(); };
+}
+
+// =====================================================
+//  データ管理（localStorage・平文）
+// =====================================================
+const STORAGE_KEY = 'my_pass_data_v11';
+
+const defaultData = [
+    {
+        id: 'file_1', title: '〇〇銀行', tags: ['金融', 'メイン'],
+        pinned: true, count: 5, updatedAt: '2026/04/15 10:00',
+        fields: [
+            { label: 'ユーザーネーム', value: 'Touga_X',        mask: false },
+            { label: 'パスワード',     value: 'bankSecurePass99', mask: true  },
+            { label: '支店番号',       value: '123',             mask: false }
+        ]
+    },
+    {
+        id: 'file_2', title: '◻︎◻︎.com', tags: ['買い物'],
+        pinned: false, count: 2, updatedAt: '2026/05/20 14:30',
+        fields: [
+            { label: 'ログインID', value: 'usami@example.com', mask: false },
+            { label: 'パスワード', value: 'webSiteSecretWW',   mask: true  }
+        ]
+    },
+    {
+        id: 'file_3', title: 'アマゾンプライム', tags: ['エンタメ', '買い物'],
+        pinned: false, count: 0, updatedAt: '2026/05/24 09:15',
+        fields: [
+            { label: 'アカウント', value: 'touga_prime',   mask: false },
+            { label: 'パスワード', value: 'amzSecretPass!', mask: true  }
+        ]
+    }
+];
+
+let appData = JSON.parse(localStorage.getItem(STORAGE_KEY)) || defaultData;
+
+function save() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(appData));
+}
+
+// =====================================================
+//  状態変数
+// =====================================================
+let currentFileId  = null;
+let activeTagFilter = 'ALL';
+let currentMaskStates = {};
+let allMaskUnveiled   = false;
+
+const screens = {
+    list:   document.getElementById('screen-list'),
+    detail: document.getElementById('screen-detail'),
+    edit:   document.getElementById('screen-edit'),
+};
+
+function changeScreen(name) {
+    Object.keys(screens).forEach(k =>
+        screens[k].classList.toggle('hidden', k !== name)
+    );
+}
+
+function showToast(msg, duration = 1500) {
+    const t = document.getElementById('toast');
+    t.innerText = msg;
+    t.classList.remove('hidden');
+    setTimeout(() => t.classList.add('hidden'), duration);
+}
+
+function copyToClipboard(text, successMsg = '📋 コピーしました') {
+    navigator.clipboard.writeText(text)
+        .then(() => showToast(successMsg))
+        .catch(() => showToast('⚠️ コピーに失敗しました'));
+}
+
+function getNowFormatted() {
+    const n = new Date();
+    const pad = v => String(v).padStart(2, '0');
+    return `${n.getFullYear()}/${pad(n.getMonth()+1)}/${pad(n.getDate())} ${pad(n.getHours())}:${pad(n.getMinutes())}`;
+}
+
+function getAllTags() {
+    const tags = new Set();
+    appData.forEach(item => item.tags?.forEach(t => tags.add(t)));
+    return Array.from(tags).sort((a, b) => a.localeCompare(b, 'ja'));
+}
+
+// =====================================================
+//  一覧画面
+// =====================================================
+function renderList() {
+    const container  = document.getElementById('card-container');
+    const searchWord = document.getElementById('search-input').value.toLowerCase();
+    const sortType   = document.getElementById('sort-select').value;
+    container.innerHTML = '';
+
+    const filtered = appData.filter(item => {
+        const matchSearch = item.title.toLowerCase().includes(searchWord);
+        const matchTag    = activeTagFilter === 'ALL' || item.tags.includes(activeTagFilter);
+        return matchSearch && matchTag;
+    });
+
+    document.getElementById('item-counter').innerText = `該当 ${filtered.length} / 全 ${appData.length}`;
+
+    filtered.sort((a, b) => {
+        if (a.pinned && !b.pinned) return -1;
+        if (!a.pinned && b.pinned) return  1;
+        if (sortType === 'kana')      return a.title.localeCompare(b.title, 'ja');
+        if (sortType === 'newUpdate') return new Date(b.updatedAt||0) - new Date(a.updatedAt||0);
+        if (sortType === 'oldUpdate') return new Date(a.updatedAt||0) - new Date(b.updatedAt||0);
+        if (sortType === 'usage')     return (b.count||0) - (a.count||0);
+        return 0;
+    });
+
+    renderTagFiltersBar(getAllTags());
+
+    if (filtered.length === 0) {
+        container.innerHTML = '<div style="text-align:center;color:#aaa;padding:30px;font-size:14px;">該当する情報が見つかりません</div>';
+        return;
+    }
+
+    filtered.forEach(file => {
+        const card = document.createElement('div');
+        card.className = 'site-card';
+        const tagsHtml = file.tags.map(t => `<span class="card-tag-item">#${t}</span>`).join(' ');
+        const dateOnly = file.updatedAt ? file.updatedAt.split(' ')[0] : '----/--/--';
+        card.innerHTML = `
+            <div class="site-info-left">
+                <div class="card-title-row">
+                    <span class="star-btn ${file.pinned ? 'pinned' : ''}">★</span>
+                    <div class="site-title">${file.title}</div>
+                </div>
+                <div class="card-tags">${tagsHtml}</div>
+            </div>
+            <div class="site-info-right">
+                <span class="go-detail-arrow">詳細 ➔</span>
+                <span class="updated-date-text">${dateOnly}</span>
+            </div>
+        `;
+        card.onclick = (e) => {
+            if (e.target.classList.contains('star-btn')) return;
+            openDetail(file.id);
+        };
+        card.querySelector('.star-btn').onclick = (e) => {
+            e.stopPropagation();
+            file.pinned = !file.pinned;
+            save();
+            renderList();
+        };
+        container.appendChild(card);
+    });
+}
+
+function renderTagFiltersBar(allTags) {
+    const bar = document.getElementById('tag-filters-bar');
+    bar.innerHTML = '';
+
+    const allBtn = document.createElement('span');
+    allBtn.className = `tag-badge ${activeTagFilter === 'ALL' ? 'active' : ''}`;
+    allBtn.innerText = '✨ 全て';
+    allBtn.onclick = () => { activeTagFilter = 'ALL'; renderList(); };
+    bar.appendChild(allBtn);
+
+    allTags.forEach(tag => {
+        const btn = document.createElement('span');
+        btn.className = `tag-badge ${activeTagFilter === tag ? 'active' : ''}`;
+        btn.innerText = `#${tag}`;
+        btn.onclick = () => { activeTagFilter = tag; renderList(); };
+        bar.appendChild(btn);
+    });
+}
+
+// =====================================================
+//  詳細画面
+// =====================================================
+function openDetail(id) {
+    currentFileId = id;
+    const file = appData.find(f => f.id === id);
+    if (!file) return;
+
+    document.getElementById('detail-title').innerText = file.title;
+    document.getElementById('detail-tags').innerHTML = file.tags
+        .map(t => `<span class="card-tag-item" style="font-size:13px;padding:3px 8px;">#${t}</span>`).join(' ');
+
+    allMaskUnveiled = false;
+    document.getElementById('btn-toggle-all-mask').innerText = '👁️ 全表示';
+    currentMaskStates = {};
+    file.fields.forEach((f, i) => { currentMaskStates[i] = f.mask; });
+
+    renderDetailFields(file);
+    changeScreen('detail');
+}
+
+function renderDetailFields(file) {
+    const zone = document.getElementById('detail-fields-zone');
+    zone.innerHTML = '';
+    file.fields.forEach((field, index) => {
+        const row = document.createElement('div');
+        row.className = 'info-row';
+        const isMasked   = currentMaskStates[index];
+        const displayVal = isMasked ? '••••••••' : field.value;
+        row.innerHTML = `
+            <span class="info-label">${field.label}</span>
+            <span class="info-value">${displayVal}</span>
+            <div class="row-action-btns">
+                ${field.mask ? `<button class="btn-icon btn-eye">${isMasked ? '👁️' : '🙈'}</button>` : ''}
+                <button class="btn-secondary btn-copy">📋</button>
+            </div>
+        `;
+        if (field.mask) {
+            row.querySelector('.btn-eye').onclick = () => {
+                currentMaskStates[index] = !currentMaskStates[index];
+                renderDetailFields(file);
+            };
+        }
+        row.querySelector('.btn-copy').onclick = () => {
+            copyToClipboard(field.value);
+            file.count = (file.count || 0) + 1;
+            save();
+        };
+        zone.appendChild(row);
+    });
+}
+
+document.getElementById('btn-toggle-all-mask').onclick = () => {
+    const file = appData.find(f => f.id === currentFileId);
+    if (!file) return;
+    allMaskUnveiled = !allMaskUnveiled;
+    file.fields.forEach((f, i) => { if (f.mask) currentMaskStates[i] = !allMaskUnveiled; });
+    document.getElementById('btn-toggle-all-mask').innerText = allMaskUnveiled ? '🙈 全隠し' : '👁️ 全表示';
+    renderDetailFields(file);
+};
+
+// =====================================================
+//  編集・新規登録画面
+// =====================================================
+function createEditFieldRow(label = '', value = '', isMask = false) {
+    const div = document.createElement('div');
+    div.className = 'edit-field-group';
+    div.innerHTML = `
+        <input type="text" class="field-label" placeholder="項目名" value="${label}" style="flex:1.2;">
+        <input type="text" class="field-value" placeholder="値" value="${value}" style="flex:2;">
+        <label style="font-size:11px;display:flex;align-items:center;gap:2px;cursor:pointer;flex-shrink:0;">
+            <input type="checkbox" class="field-mask" ${isMask ? 'checked' : ''} style="width:auto;"> 伏せ字
+        </label>
+        <button class="btn-danger" style="padding:8px;" onclick="this.parentElement.remove()">✕</button>
+    `;
+    return div;
+}
+
+function renderTagSelectionPool() {
+    const pool  = document.getElementById('edit-tag-selection-pool');
+    const input = document.getElementById('edit-tags');
+    pool.innerHTML = '';
+    const allTags = getAllTags();
+    if (allTags.length === 0) {
+        pool.innerHTML = '<span style="color:#aaa;font-size:12px;">まだ登録済みのタグがありません</span>';
+        return;
+    }
+    allTags.forEach(tag => {
+        const span = document.createElement('span');
+        span.className = 'tag-badge';
+        span.innerText = `＋ ${tag}`;
+        span.onclick = () => {
+            let cur = input.value.split(/[,，、\s]+/).map(t => t.trim()).filter(Boolean);
+            cur = cur.includes(tag) ? cur.filter(t => t !== tag) : [...cur, tag];
+            input.value = cur.join(', ');
+            updatePoolHighlight();
+        };
+        pool.appendChild(span);
+    });
+    updatePoolHighlight();
+}
+
+function updatePoolHighlight() {
+    const input = document.getElementById('edit-tags');
+    const cur = input.value.split(/[,，、\s]+/).map(t => t.trim()).filter(Boolean);
+    document.querySelectorAll('#edit-tag-selection-pool .tag-badge').forEach(b => {
+        const tag = b.innerText.replace(/^[＋✓] /, '');
+        b.classList.toggle('active', cur.includes(tag));
+        b.innerText = cur.includes(tag) ? `✓ ${tag}` : `＋ ${tag}`;
+    });
+}
+
+function openEdit(isNew = false) {
+    const zone = document.getElementById('edit-fields-zone');
+    zone.innerHTML = '';
+
+    if (isNew) {
+        currentFileId = null;
+        document.getElementById('edit-screen-title').innerText = '新規ファイル登録';
+        document.getElementById('edit-title').value = '';
+        document.getElementById('edit-tags').value  = '';
+        document.getElementById('btn-delete-file').classList.add('hidden');
+        zone.appendChild(createEditFieldRow('ユーザーネーム', '', false));
+        zone.appendChild(createEditFieldRow('パスワード',     '', true));
+    } else {
+        const file = appData.find(f => f.id === currentFileId);
+        if (!file) return;
+        document.getElementById('edit-screen-title').innerText = '情報の編集';
+        document.getElementById('edit-title').value = file.title;
+        document.getElementById('edit-tags').value  = file.tags.join(', ');
+        document.getElementById('btn-delete-file').classList.remove('hidden');
+        file.fields.forEach(f => zone.appendChild(createEditFieldRow(f.label, f.value, f.mask)));
+    }
+
+    renderTagSelectionPool();
+    document.getElementById('edit-tags').oninput = updatePoolHighlight;
+    changeScreen('edit');
+}
+
+function saveFile() {
+    const title = document.getElementById('edit-title').value.trim();
+    if (!title) { showToast('⚠️ サイト・アプリ名は必須です'); return; }
+
+    const tags = document.getElementById('edit-tags').value
+        .split(/[,，、\s]+/).map(t => t.trim()).filter(Boolean);
+
+    const fields = [];
+    document.querySelectorAll('#edit-fields-zone .edit-field-group').forEach(row => {
+        const label = row.querySelector('.field-label').value.trim();
+        const value = row.querySelector('.field-value').value.trim();
+        const mask  = row.querySelector('.field-mask').checked;
+        if (label || value) fields.push({ label, value, mask });
+    });
+
+    const now = getNowFormatted();
+
+    if (currentFileId === null) {
+        const newId = 'file_' + crypto.randomUUID();
+        appData.push({ id: newId, title, tags, pinned: false, count: 0, updatedAt: now, fields });
+        currentFileId = newId;
+    } else {
+        const idx = appData.findIndex(f => f.id === currentFileId);
+        if (idx !== -1) {
+            appData[idx] = {
+                id: currentFileId, title, tags,
+                pinned: appData[idx].pinned,
+                count:  appData[idx].count,
+                updatedAt: now, fields
+            };
+        }
+    }
+
+    save();
+    renderList();
+    openDetail(currentFileId);
+}
+
+function deleteFile() {
+    showModal({
+        title: '削除の確認',
+        msg: 'このサイト情報を完全に削除してもよろしいですか？',
+        btnOkText: '削除する',
+        btnCancelText: 'キャンセル',
+        onOk: () => {
+            appData = appData.filter(f => f.id !== currentFileId);
+            save();
+            const remaining = getAllTags();
+            if (activeTagFilter !== 'ALL' && !remaining.includes(activeTagFilter)) activeTagFilter = 'ALL';
+            renderList();
+            changeScreen('list');
+            showToast('🗑️ 削除しました');
+        }
+    });
+}
+
+// =====================================================
+//  バックアップ（平文JSON）
+// =====================================================
+function exportBackup() {
+    if (appData.length === 0) { showToast('⚠️ バックアップするデータがありません'); return; }
+    copyToClipboard(JSON.stringify(appData), '📦 バックアップをコピーしました。安全な場所に保管してください。');
+}
+
+function importBackup() {
+    showModal({
+        title: 'データを復元',
+        msg: 'バックアップデータを貼り付けてください。\n※現在のデータはすべて上書きされます。',
+        inputType: 'text',
+        placeholder: 'バックアップJSONをここに貼り付け',
+        btnOkText: '復元する',
+        btnCancelText: 'キャンセル',
+        onOk: (inputStr) => {
+            if (!inputStr?.trim()) { showToast('⚠️ データが入力されていません'); return; }
+            try {
+                const parsed = JSON.parse(inputStr.trim());
+                if (!Array.isArray(parsed)) throw new Error('データ構造が正しくありません');
+                appData = parsed;
+                save();
+                activeTagFilter = 'ALL';
+                renderList();
+                showToast(`📥 ${parsed.length}件のデータを復元しました`, 2000);
+            } catch(e) {
+                showToast('⚠️ 復元に失敗しました: ' + e.message, 2500);
+            }
+        }
+    });
+}
+
+// =====================================================
+//  イベントリスナー
+// =====================================================
+document.getElementById('search-input').addEventListener('input', renderList);
+document.getElementById('sort-select').addEventListener('change', renderList);
+
+document.getElementById('btn-new-file').onclick    = () => openEdit(true);
+document.getElementById('btn-edit').onclick        = () => openEdit(false);
+document.getElementById('btn-back-list').onclick   = () => { renderList(); changeScreen('list'); };
+document.getElementById('btn-save-edit').onclick   = saveFile;
+document.getElementById('btn-cancel-edit').onclick = () => { if (currentFileId) openDetail(currentFileId); else changeScreen('list'); };
+document.getElementById('btn-delete-file').onclick = deleteFile;
+document.getElementById('btn-add-field').onclick   = () => document.getElementById('edit-fields-zone').appendChild(createEditFieldRow());
+document.getElementById('btn-backup-export').onclick = exportBackup;
+document.getElementById('btn-backup-import').onclick = importBackup;
+
+document.getElementById('app-title').onclick = () => {
+    activeTagFilter = 'ALL';
+    document.getElementById('search-input').value  = '';
+    document.getElementById('sort-select').value   = 'kana';
+    renderList();
+    changeScreen('list');
+};
+
+// 起動
+renderList();
+</script>
+
+<script>
+if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./service-worker.js')
+            .catch(err => console.warn('SW登録失敗:', err));
+    });
+}
+</script>
+</body>
+</html>
